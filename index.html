@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Análise de Avaliações por Habilidade</title>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --primary-color: #2c3e50;
+            --accent-color: #18bc9c;
+            --bg-color: #f8f9fa;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: var(--bg-color);
+            color: #333;
+        }
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        h1, h3 {
+            color: var(--primary-color);
+            text-align: center;
+        }
+        .upload-section {
+            border: 2px dashed #ccc;
+            padding: 20px;
+            text-align: center;
+            border-radius: 6px;
+            background: #fafafa;
+            margin-bottom: 20px;
+        }
+        .upload-section:hover {
+            border-color: var(--accent-color);
+        }
+        input[type="file"] {
+            display: none;
+        }
+        .btn {
+            background-color: var(--primary-color);
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px;
+            transition: background 0.3s;
+        }
+        .btn:hover {
+            background-color: #1a252f;
+        }
+        .btn-print {
+            background-color: var(--accent-color);
+        }
+        .btn-print:hover {
+            background-color: #128f76;
+        }
+        .actions {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .report-block {
+            margin-top: 40px;
+            border-top: 2px solid #eee;
+            padding-top: 20px;
+            page-break-after: always;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+            margin-bottom: 30px;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #f2f2f2;
+            color: var(--primary-color);
+            font-weight: bold;
+        }
+        tr:nth-child(even) {
+            background-color: #f9f9f9;
+        }
+        
+        /* Badges de Status com Cores */
+        .status-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 13px;
+            font-weight: bold;
+        }
+        .status-intervencao {
+            background-color: #fadbd8;
+            color: #78281f;
+            border: 1px solid #f5b7b1;
+        }
+        .status-atencao {
+            background-color: #fdebd0;
+            color: #7e5109;
+            border: 1px solid #6b6358;
+        }
+        .status-consolidado {
+            background-color: #d4efdf;
+            color: #145a32;
+            border: 1px solid #a9dfbf;
+        }
+        
+        /* Configuração de Impressão */
+        @media print {
+            body {
+                background: white;
+                padding: 0;
+            }
+            .container {
+                box-shadow: none;
+                padding: 0;
+                max-width: 100%;
+            }
+            .upload-section, .actions, h1 {
+                display: none !important;
+            }
+            .report-block {
+                border-top: none;
+                margin-top: 0;
+            }
+            /* Garante que as cores de fundo apareçam na impressão física/PDF */
+            .status-badge {
+                print-color-adjust: exact;
+                -webkit-print-color-adjust: exact;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Gerador de Relatório por Habilidades</h1>
+    
+    <div class="upload-section">
+        <label for="file-input" class="btn">Selecionar Arquivo Excel (.xlsx)</label>
+        <input type="file" id="file-input" accept=".xlsx, .xls">
+        <p id="file-name" style="margin-top: 10px; color: #666;">Nenhum arquivo selecionado</p>
+    </div>
+
+    <div class="actions" id="action-buttons" style="display: none;">
+        <button class="btn btn-print" onclick="window.print()">Imprimir Todos os Relatórios / Salvar PDF</button>
+    </div>
+
+    <div id="output-reports"></div>
+</div>
+
+<script>
+    const MATRIZ_HABILIDADES = {
+        "MATEMÁTICA": [
+            { habilidade: "Localização espacial", questoes: ["Q1"] },
+            { habilidade: "Leitura e ordenação de números", questoes: ["Q2", "Q13"] },
+            { habilidade: "Leitura de tabelas e gráficos", questoes: ["Q3", "Q9"] },
+            { habilidade: "Figuras geométricas planas", questoes: ["Q4", "Q16"] },
+            { habilidade: "Adição e subtração simples", questoes: ["Q5", "Q8", "Q11", "Q14", "Q18"] },
+            { habilidade: "Resolução de problemas", questoes: ["Q5", "Q8", "Q11", "Q14", "Q18"] },
+            { habilidade: "Contagem e comparação de quantidades", questoes: ["Q6", "Q10", "Q17"] },
+            { habilidade: "Sólidos geométricos", questoes: ["Q7", "Q12"] },
+            { habilidade: "Sistema monetário", questoes: ["Q15"] }
+        ],
+        "PORTUGUESA": [
+            { habilidade: "Escrita de palavras a partir de imagens", questoes: ["Q1", "Q2", "Q4"] },
+            { habilidade: "Relação entre fonemas e grafemas", questoes: ["Q1", "Q2", "Q3", "Q4"] },
+            { habilidade: "Leitura autônoma de frases simples", questoes: ["Q5"] },
+            { habilidade: "Ordem alfabética", questoes: ["Q6"] },
+            { habilidade: "Localização de informações explícitas", questoes: ["Q7", "Q9", "Q12", "Q16"] },
+            { habilidade: "Compreensão global de textos", questoes: ["Q7", "Q8", "Q10", "Q17", "Q20"] },
+            { habilidade: "Compreensão de histórias em quadrinhos", questoes: ["Q7"] },
+            { habilidade: "Identificação do assunto principal", questoes: ["Q8", "Q17"] },
+            { habilidade: "Inferências simples", questoes: ["Q7", "Q9", "Q20"] },
+            { habilidade: "Consciência fonológica", questoes: ["Q11", "Q13"] },
+            { habilidade: "Reconhecimento de gêneros textuais", questoes: ["Q12", "Q15", "Q19"] },
+            { habilidade: "Reconhecimento de rimas", questoes: ["Q18"] },
+            { habilidade: "Relações de causa e consequência", questoes: ["Q20"] },
+            { habilidade: "Produção escrita de bilhete", questoes: ["Q21"] }
+        ]
+    };
+
+    document.getElementById('file-input').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        document.getElementById('file-name').textContent = file.name;
+        
+        const reader = new FileReader();
+        reader.readAsArrayBuffer(file);
+        
+        reader.onload = function(e) {
+            const data = new Uint8Array(reader.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            
+            const outputDiv = document.getElementById('output-reports');
+            outputDiv.innerHTML = ''; 
+            
+            for (let i = 0; i < workbook.SheetNames.length; i += 2) {
+                const sheetName = workbook.SheetNames[i];
+                const worksheet = workbook.Sheets[sheetName];
+                const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+                
+                processarPlanilhaImpar(sheetName, jsonData, outputDiv);
+            }
+            
+            document.getElementById('action-buttons').style.display = 'block';
+        };
+    });
+
+    function processarPlanilhaImpar(nomePlanilha, matrizDados, containerDestino) {
+        let linhaMedia = null;
+        let cabecalhoQuestoes = null;
+
+        for (let r = 0; r < matrizDados.length; r++) {
+            const linha = matrizDados[r];
+            if (linha && linha[0] && String(linha[0]).toUpperCase().includes('ALUNO')) {
+                cabecalhoQuestoes = linha;
+            }
+            if (linha && linha[0] && (String(linha[0]).toUpperCase().includes('MÉDIA') || String(linha[0]).toUpperCase().includes('MEDIA'))) {
+                linhaMedia = linha;
+                break;
+            }
+        }
+
+        if (!linhaMedia) {
+            linhaMedia = new Array(cabecalhoQuestoes ? cabecalhoQuestoes.length : 30).fill(0);
+        }
+
+        const mapaMedias = {};
+        if (cabecalhoQuestoes) {
+            for (let c = 1; c < cabecalhoQuestoes.length; c++) {
+                const qKey = String(cabecalhoQuestoes[c]).trim();
+                if (qKey.startsWith('Q')) {
+                    let valor = linhaMedia[c] || 0;
+                    if (valor > 0 && valor <= 1) valor = Math.round(valor * 100); 
+                    mapaMedias[qKey] = valor;
+                }
+            }
+        }
+
+        let chaveMatriz = "MATEMÁTICA";
+        if (nomePlanilha.toUpperCase().includes("PORTUGU") || nomePlanilha.toUpperCase().includes("LETRA")) {
+            chaveMatriz = "PORTUGUESA";
+        }
+        
+        const habilidadesDefinidas = MATRIZ_HABILIDADES[chaveMatriz];
+
+        const blocoRelatorio = document.createElement('div');
+        blocoRelatorio.className = 'report-block';
+
+        let htmlEstrutura = `
+            <h3>AVALIAÇÃO 2º BIMESTRE - ${nomePlanilha.toUpperCase()}</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 40%;">Habilidade</th>
+                        <th style="width: 20%;">Questões da Avaliação</th>
+                        <th style="width: 20%;">Percentual de Acerto</th>
+                        <th style="width: 20%;">Status de Aprendizagem</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+
+        habilidadesDefinidas.forEach(hab => {
+            let soma = 0;
+            let qtdQuestoesValidas = 0;
+
+            hab.questoes.forEach(q => {
+                if (mapaMedias[q] !== undefined) {
+                    soma += Number(mapaMedias[q]);
+                    qtdQuestoesValidas++;
+                }
+            });
+
+            const mediaFinalHabilidade = qtdQuestoesValidas > 0 ? Math.round(soma / qtdQuestoesValidas) : 0;
+            
+            // Lógica dos Parâmetros Solicitados
+            let statusTexto = "";
+            let statusClasse = "";
+            
+            if (mediaFinalHabilidade <= 49) {
+                statusTexto = "Precisa de Intervenção";
+                statusClasse = "status-intervencao";
+            } else if (mediaFinalHabilidade <= 70) {
+                statusTexto = "Atenção";
+                statusClasse = "status-atencao";
+            } else {
+                statusTexto = "Consolidado";
+                statusClasse = "status-consolidado";
+            }
+
+            htmlEstrutura += `
+                <tr>
+                    <td>${hab.habilidade}</td>
+                    <td>${hab.questoes.join('; ')}</td>
+                    <td><strong>${mediaFinalHabilidade}%</strong></td>
+                    <td><span class="status-badge ${statusClasse}">${statusTexto}</span></td>
+                </tr>
+            `;
+        });
+
+        htmlEstrutura += `
+                </tbody>
+            </table>
+        `;
+
+        blocoRelatorio.innerHTML = htmlEstrutura;
+        containerDestino.appendChild(blocoRelatorio);
+    }
+</script>
+
+</body>
+</html>
